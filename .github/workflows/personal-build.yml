@@ -1,0 +1,33 @@
+name: Personal Build
+
+on:
+  push:
+    branches:
+      - "personal/*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build personal macOS app
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build and smoke-launch universal macOS app
+        run: ./scripts/verify.sh
+
+      - name: Package app archive
+        run: ditto -c -k --keepParent build/CodexIsland.app CodexIsland-personal.zip
+
+      - name: Upload app artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CodexIsland-personal
+          path: CodexIsland-personal.zip
+          retention-days: 7
