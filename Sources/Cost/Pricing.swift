@@ -32,6 +32,14 @@ enum Pricing {
             inputPerMillion: 10, outputPerMillion: 50,
             cacheCreationPerMillion: 12.50, cacheReadPerMillion: 1.00
         ),
+        "claude-opus-5-5": Rates(
+            inputPerMillion: 4, outputPerMillion: 20,
+            cacheCreationPerMillion: 5.00, cacheReadPerMillion: 0.20
+        ),
+        "claude-sonnet-5-5": Rates(
+            inputPerMillion: 2, outputPerMillion: 10,
+            cacheCreationPerMillion: 2.50, cacheReadPerMillion: 0.10
+        ),
         "claude-opus-5": Rates(
             inputPerMillion: 5, outputPerMillion: 25,
             cacheCreationPerMillion: 6.25, cacheReadPerMillion: 0.50
@@ -174,6 +182,25 @@ enum Pricing {
             inputPerMillion: 15, outputPerMillion: 120,
             cacheCreationPerMillion: 15, cacheReadPerMillion: 0
         ),
+
+        // Google Gemini 4 — standard paid-tier API rates (uniform 1M context,
+        // 95% cached-input discount, thinking included in output).
+        "gemini-4-carbon": Rates(
+            inputPerMillion: 4, outputPerMillion: 20,
+            cacheCreationPerMillion: 4, cacheReadPerMillion: 0.20
+        ),
+        "gemini-4-argon": Rates(
+            inputPerMillion: 4, outputPerMillion: 20,
+            cacheCreationPerMillion: 4, cacheReadPerMillion: 0.20
+        ),
+        "gemini-4-neon": Rates(
+            inputPerMillion: 3, outputPerMillion: 15,
+            cacheCreationPerMillion: 3, cacheReadPerMillion: 0.15
+        ),
+        "gemini-4-hydrogen": Rates(
+            inputPerMillion: 1.5, outputPerMillion: 7.5,
+            cacheCreationPerMillion: 1.5, cacheReadPerMillion: 0.075
+        ),
     ]
 
     /// Compute the dollar cost of a single TokenEvent. Returns 0 for unknown
@@ -261,18 +288,44 @@ enum Pricing {
            canonical.dropFirst().first?.isNumber == true {
             return canonical.prefix(1).uppercased() + canonical.dropFirst()
         }
+        if canonical.hasPrefix("gemini-") {
+            return canonical
+                .split(separator: "-")
+                .map { part in
+                    let s = String(part)
+                    return s.first?.isNumber == true ? s : s.capitalized
+                }
+                .joined(separator: " ")
+        }
         return canonical
     }
 
     private static func canonicalModel(_ raw: String) -> String {
-        let raw = raw.hasPrefix("claude-") && raw.hasSuffix("-thinking")
-            ? String(raw.dropLast("-thinking".count)) : raw
-        guard raw.count > 9 else { return raw }
-        let suffixStart = raw.index(raw.endIndex, offsetBy: -9)
-        let suffix = raw[suffixStart...]
+        var value = raw
+        if value.hasPrefix("claude-") {
+            for suffix in ["-thinking", "-low", "-medium", "-high"] where value.hasSuffix(suffix) {
+                value = String(value.dropLast(suffix.count))
+                break
+            }
+        } else if value.hasPrefix("gemini-") {
+            switch value {
+            case "gemini-pro-orchestrator", "gemini-pro-orchestrator-neon":
+                return "gemini-4-neon"
+            case "gemini-flash-worker-agy", "gemini-3.8-flash-n":
+                return "gemini-3.8-flash"
+            default:
+                for suffix in ["-trial", "-tiered-high", "-tiered-low"] where value.hasSuffix(suffix) {
+                    value = String(value.dropLast(suffix.count))
+                    break
+                }
+            }
+        }
+        guard value.count > 9 else { return value }
+        let suffixStart = value.index(value.endIndex, offsetBy: -9)
+        let suffix = value[suffixStart...]
         guard suffix.first == "-",
               suffix.dropFirst().allSatisfy({ $0.isNumber })
-        else { return raw }
-        return String(raw[..<suffixStart])
+        else { return value }
+        return String(value[..<suffixStart])
     }
 }

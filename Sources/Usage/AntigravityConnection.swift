@@ -58,21 +58,34 @@ enum AntigravityConnection {
         return usage
     }
 
-    // agy owns token refresh and writes. Match its exact Keychain item, never the desktop app's storage.
+    // agy owns token refresh and writes. Match its exact credential store, never the desktop app's storage.
     private static func readCLICredential() throws -> Data {
+        // agy 1.5+ writes the Antigravity OAuth token to ~/.gemini/antigravity-cli/antigravity-oauth-token.
+        let tokenFile = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".gemini/antigravity-cli/antigravity-oauth-token")
+        if let data = try? Data(contentsOf: tokenFile), !data.isEmpty {
+            return data
+        }
+        if let data = readKeychainCredential(account: "antigravity") {
+            return data
+        }
+        throw ProviderConnectionError.signIn
+    }
+
+    private static func readKeychainCredential(account: String) -> Data? {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/security")
-        process.arguments = ["find-generic-password", "-s", "gemini", "-a", "antigravity", "-w"]
+        process.arguments = ["find-generic-password", "-s", "gemini", "-a", account, "-w"]
         let pipe = Pipe()
         process.standardOutput = pipe
         process.standardError = FileHandle.nullDevice
-        try process.run()
+        guard (try? process.run()) != nil else { return nil }
         let timeout = DispatchWorkItem { if process.isRunning { process.terminate() } }
         DispatchQueue.global().asyncAfter(deadline: .now() + 3, execute: timeout)
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
         timeout.cancel()
-        guard process.terminationStatus == 0, !data.isEmpty else { throw ProviderConnectionError.signIn }
+        guard process.terminationStatus == 0, !data.isEmpty else { return nil }
         return data
     }
 
